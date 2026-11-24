@@ -45,6 +45,8 @@
 #include "fluxes_rt.h"
 
 #include "cub/cub.cuh"
+#include <thrust/iterator/counting_iterator.h>
+#include <thrust/iterator/transform_iterator.h>
 #include "raytracer_definitions.h"
 #include "raytracer_vertical_grid.h"
 #include "subset_kernels_cuda.h"
@@ -1612,8 +1614,8 @@ void Radiation_rrtmgp_rt<TF>::exec_longwave_rt(
 
         // Reduce over the extinction (tau/dz), so that the selection is also valid for non-uniform dz.
         const Tau_to_kext to_kext{optical_props->get_tau().ptr(), gd.dz_g + gd.kstart, n_col};
-        cub::CountingInputIterator<int> counting(0);
-        cub::TransformInputIterator<Float, Tau_to_kext, cub::CountingInputIterator<int>> kext_it(counting, to_kext);
+        thrust::counting_iterator<int> counting(0);
+        thrust::transform_iterator<Tau_to_kext, thrust::counting_iterator<int>, Float> kext_it(counting, to_kext);
 
         // Get required temp storage size
         cub::DeviceReduce::Max(d_temp_storage, temp_storage_bytes,
@@ -1627,6 +1629,8 @@ void Radiation_rrtmgp_rt<TF>::exec_longwave_rt(
                                kext_it, max_kext_gas_g, max_size);
 
         cudaMemcpy(&max_kext_gas, max_kext_gas_g, sizeof(Float), cudaMemcpyDeviceToHost);
+        Tools_gpu::free_gpu<Float>(max_kext_gas_g);
+        cudaFree(d_temp_storage);
 
         const Float lowest_gas_mean_free_path = Float(1.) / max_kext_gas;
         const bool raytrace_gpoint = (lowest_gas_mean_free_path / grid_d_xy_min) > min_mfp_grid_ratio;
