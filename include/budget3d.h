@@ -32,12 +32,13 @@ template<typename> class Grid;
 template<typename> class Fields;
 template<typename> class Thermo;
 template<typename> class Dump;
+template<typename> class Advec;
 
 template<typename TF>
 class Budget3d
 {
     public:
-        Budget3d(Master&, Grid<TF>&, Fields<TF>&, Thermo<TF>&, Dump<TF>&, Input&);
+        Budget3d(Master&, Grid<TF>&, Fields<TF>&, Thermo<TF>&, Advec<TF>&, Dump<TF>&, Input&);
         ~Budget3d();
 
         void exec_dump(Dump<TF>&, unsigned long);
@@ -47,6 +48,7 @@ class Budget3d
         Grid<TF>& grid;
         Fields<TF>& fields;
         Thermo<TF>& thermo;
+        Advec<TF>& advec;
 
         bool swbudget3d;
         std::vector<std::string> tendencylist;

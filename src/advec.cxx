@@ -52,6 +52,12 @@ Advec<TF>::~Advec()
 }
 
 template<typename TF>
+void Advec<TF>::get_advec_flux_h(Field3d<TF>&, const Field3d<TF>&, const char)
+{
+    throw std::runtime_error("Selected advection scheme cannot deliver horizontal advective fluxes");
+}
+
+template<typename TF>
 std::shared_ptr<Advec<TF>> Advec<TF>::factory(
         Master& masterin, Grid<TF>& gridin, Fields<TF>& fieldsin, Input& inputin)
 {

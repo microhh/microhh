@@ -369,5 +369,24 @@ namespace Advec_monotonic
                 st[ijk] = TF(0.);
             }
     }
+
+    template<typename TF>
+    void advec_flux_s_lim_h(
+            TF* const restrict st, const TF* const restrict s, const TF* const restrict u,
+            const int ii1,
+            const int istart, const int iend, const int jstart, const int jend, const int kstart, const int kend,
+            const int jj, const int kk)
+    {
+        const int ii2 = 2*ii1;
+
+        for (int k=kstart; k<kend; ++k)
+            for (int j=jstart; j<jend; ++j)
+                #pragma ivdep
+                for (int i=istart; i<iend; ++i)
+                {
+                    const int ijk = i + j*jj + k*kk;
+                    st[ijk] = flux_lim(u[ijk], s[ijk-ii2], s[ijk-ii1], s[ijk], s[ijk+ii1]);
+                }
+    }
 }
 #endif

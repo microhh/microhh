@@ -930,6 +930,27 @@ namespace
                 st[ijk+kk1] = 0; // Impose no flux through top wall.
             }
     }
+
+    template<typename TF>
+    void advec_flux_s_h(
+            TF* const restrict st, const TF* const restrict s, const TF* const restrict u,
+            const int ii1,
+            const int istart, const int iend, const int jstart, const int jend, const int kstart, const int kend,
+            const int jj, const int kk)
+    {
+        const int ii2 = 2*ii1;
+        const int ii3 = 3*ii1;
+
+        for (int k=kstart; k<kend; ++k)
+            for (int j=jstart; j<jend; ++j)
+                #pragma ivdep
+                for (int i=istart; i<iend; ++i)
+                {
+                    const int ijk = i + j*jj + k*kk;
+                    st[ijk] =          u[ijk]  * interp6_ws(s[ijk-ii3], s[ijk-ii2], s[ijk-ii1], s[ijk], s[ijk+ii1], s[ijk+ii2])
+                            - std::abs(u[ijk]) * interp5_ws(s[ijk-ii3], s[ijk-ii2], s[ijk-ii1], s[ijk], s[ijk+ii1], s[ijk+ii2]);
+                }
+    }
 }
 
 template<typename TF>
@@ -1105,6 +1126,33 @@ void Advec_2i5<TF>::get_advec_flux(
     }
     else
         throw std::runtime_error("Advec_2i5 cannot deliver flux field at that location");
+}
+
+template<typename TF>
+void Advec_2i5<TF>::get_advec_flux_h(
+        Field3d<TF>& advec_flux, const Field3d<TF>& fld, const char dir)
+{
+    auto& gd = grid.get_grid_data();
+
+    if (fld.loc != gd.sloc)
+        throw std::runtime_error("Advec_2i5 can only deliver horizontal fluxes of scalars");
+
+    if (dir != 'x' && dir != 'y')
+        throw std::runtime_error("Advec_2i5::get_advec_flux_h: dir should be 'x' or 'y'");
+
+    const TF* vel = (dir == 'x') ? fields.mp.at("u")->fld.data() : fields.mp.at("v")->fld.data();
+    const int ii1 = (dir == 'x') ? 1 : gd.icells;
+
+    if (std::find(sp_limit.begin(), sp_limit.end(), fld.name) != sp_limit.end())
+        advec_flux_s_lim_h(
+                advec_flux.fld.data(), fld.fld.data(), vel, ii1,
+                gd.istart, gd.iend, gd.jstart, gd.jend, gd.kstart, gd.kend,
+                gd.icells, gd.ijcells);
+    else
+        advec_flux_s_h(
+                advec_flux.fld.data(), fld.fld.data(), vel, ii1,
+                gd.istart, gd.iend, gd.jstart, gd.jend, gd.kstart, gd.kend,
+                gd.icells, gd.ijcells);
 }
 
 

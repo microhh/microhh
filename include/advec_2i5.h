@@ -47,6 +47,7 @@ class Advec_2i5 : public Advec<TF>
         double get_cfl(double); ///< Get the CFL number.
 
         void get_advec_flux(Field3d<TF>&, const Field3d<TF>&);
+        void get_advec_flux_h(Field3d<TF>&, const Field3d<TF>&, const char);
         Advection_type get_switch() const { return Advection_type::Advec_2i5; }
 
     private:

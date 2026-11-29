@@ -27,6 +27,7 @@
 #include "grid.h"
 #include "fields.h"
 #include "thermo.h"
+#include "advec.h"
 #include "input.h"
 #include "dump.h"
 #include "finite_difference.h"
@@ -35,9 +36,8 @@
 namespace
 {
     template<typename TF>
-    void calc_flux_u(
+    void add_sgs_flux_u(
             TF* const restrict flux,
-            const TF* const restrict u,
             const TF* const restrict s,
             const TF* const restrict evisc,
             const TF evisc_fac,
@@ -59,16 +59,14 @@ namespace
                 for (int i=istart; i<iend; ++i)
                 {
                     const int ijk = i + j*jj + k*kk;
-                    flux[ijk] = u[ijk]*interp2(s[ijk-ii], s[ijk])
-                              - evisc_fac*interp2(evisc[ijk-ii], evisc[ijk])*(s[ijk]-s[ijk-ii])*dxi;
+                    flux[ijk] -= evisc_fac*interp2(evisc[ijk-ii], evisc[ijk])*(s[ijk]-s[ijk-ii])*dxi;
                 }
     }
 
 
     template<typename TF>
-    void calc_flux_v(
+    void add_sgs_flux_v(
             TF* const restrict flux,
-            const TF* const restrict v,
             const TF* const restrict s,
             const TF* const restrict evisc,
             const TF evisc_fac,
@@ -89,16 +87,14 @@ namespace
                 for (int i=istart; i<iend; ++i)
                 {
                     const int ijk = i + j*jj + k*kk;
-                    flux[ijk] = v[ijk]*interp2(s[ijk-jj], s[ijk])
-                              - evisc_fac*interp2(evisc[ijk-jj], evisc[ijk])*(s[ijk]-s[ijk-jj])*dyi;
+                    flux[ijk] -= evisc_fac*interp2(evisc[ijk-jj], evisc[ijk])*(s[ijk]-s[ijk-jj])*dyi;
                 }
     }
 
 
     template<typename TF>
-    void calc_flux_w(
+    void add_sgs_flux_w(
             TF* const restrict flux,
-            const TF* const restrict w,
             const TF* const restrict s,
             const TF* const restrict evisc,
             const TF evisc_fac,
@@ -120,8 +116,7 @@ namespace
                 for (int i=istart; i<iend; ++i)
                 {
                     const int ijk = i + j*jj + k*kk;
-                    flux[ijk] = w[ijk]*interp2(s[ijk-kk], s[ijk])
-                              - evisc_fac*interp2(evisc[ijk-kk], evisc[ijk])*(s[ijk]-s[ijk-kk])*dzhi[k];
+                    flux[ijk] -= evisc_fac*interp2(evisc[ijk-kk], evisc[ijk])*(s[ijk]-s[ijk-kk])*dzhi[k];
                 }
 
         for (int j=jstart; j<jend; ++j)
@@ -135,7 +130,7 @@ namespace
 
 
     template<typename TF>
-    void calc_flux_uw(
+    void add_sgs_flux_uw(
             TF* const restrict flux,
             const TF* const restrict u,
             const TF* const restrict w,
@@ -161,8 +156,7 @@ namespace
                     const int ijk = i + j*jj + k*kk;
                     const TF evisc_uw = TF(0.25)*(evisc[ijk-ii-kk] + evisc[ijk-ii] + evisc[ijk-kk] + evisc[ijk]);
 
-                    flux[ijk] = interp2(u[ijk-kk], u[ijk])*interp2(w[ijk-ii], w[ijk])
-                              - evisc_uw*( (w[ijk]-w[ijk-ii])*dxi + (u[ijk]-u[ijk-kk])*dzhi[k] );
+                    flux[ijk] -= evisc_uw*( (w[ijk]-w[ijk-ii])*dxi + (u[ijk]-u[ijk-kk])*dzhi[k] );
                 }
 
         for (int j=jstart; j<jend; ++j)
@@ -176,7 +170,7 @@ namespace
 
 
     template<typename TF>
-    void calc_flux_vw(
+    void add_sgs_flux_vw(
             TF* const restrict flux,
             const TF* const restrict v,
             const TF* const restrict w,
@@ -201,8 +195,7 @@ namespace
                     const int ijk = i + j*jj + k*kk;
                     const TF evisc_vw = TF(0.25)*(evisc[ijk-jj-kk] + evisc[ijk-jj] + evisc[ijk-kk] + evisc[ijk]);
 
-                    flux[ijk] = interp2(v[ijk-kk], v[ijk])*interp2(w[ijk-jj], w[ijk])
-                              - evisc_vw*( (w[ijk]-w[ijk-jj])*dyi + (v[ijk]-v[ijk-kk])*dzhi[k] );
+                    flux[ijk] -= evisc_vw*( (w[ijk]-w[ijk-jj])*dyi + (v[ijk]-v[ijk-kk])*dzhi[k] );
                 }
 
         for (int j=jstart; j<jend; ++j)
@@ -216,8 +209,8 @@ namespace
 }
 
 template<typename TF>
-Budget3d<TF>::Budget3d(Master& masterin, Grid<TF>& gridin, Fields<TF>& fieldsin, Thermo<TF>& thermoin, Dump<TF>& dump, Input& inputin) :
-    master(masterin), grid(gridin), fields(fieldsin), thermo(thermoin)
+Budget3d<TF>::Budget3d(Master& masterin, Grid<TF>& gridin, Fields<TF>& fieldsin, Thermo<TF>& thermoin, Advec<TF>& advecin, Dump<TF>& dump, Input& inputin) :
+    master(masterin), grid(gridin), fields(fieldsin), thermo(thermoin), advec(advecin)
 {
     if (fields.sd.find("eviscs") != fields.sd.end())
     {
@@ -299,47 +292,60 @@ void Budget3d<TF>::exec_dump(Dump<TF>& dump, unsigned long iotime)
     for (auto& name : fluxlist)
     {
         if (name == "uw")
-            calc_flux_uw(
+        {
+            advec.get_advec_flux(*flux, u);
+            add_sgs_flux_uw(
                     flux->fld.data(), u.fld.data(), w.fld.data(), fields.sd.at("evisc")->fld.data(),
                     gd.dxi, gd.dzhi.data(), gd.istart, gd.iend, gd.jstart, gd.jend, gd.kstart, gd.kend, gd.icells, gd.ijcells);
+        }
         else if (name == "vw")
-            calc_flux_vw(
+        {
+            advec.get_advec_flux(*flux, v);
+            add_sgs_flux_vw(
                     flux->fld.data(), v.fld.data(), w.fld.data(), fields.sd.at("evisc")->fld.data(),
                     gd.dyi, gd.dzhi.data(), gd.istart, gd.iend, gd.jstart, gd.jend, gd.kstart, gd.kend, gd.icells, gd.ijcells);
+        }
         else
         {
             const char dir = name[0];
             const std::string varname = name.substr(1);
 
-            TF* s;
-            const TF* flux_bot;
+            Field3d<TF>* sfld;
             if (fields.sp.find(varname) != fields.sp.end())
-            {
-                auto& sp = *fields.sp.at(varname);
-                s = sp.fld.data();
-                flux_bot = sp.flux_bot.data();
-            }
+                sfld = fields.sp.at(varname).get();
             else
             {
                 thermo.get_thermo_field(*s_tmp, varname, true, true);
-                s = s_tmp->fld.data();
                 std::fill(s_tmp->flux_bot.begin(), s_tmp->flux_bot.end(), TF(0.));
-                flux_bot = s_tmp->flux_bot.data();
+                s_tmp->loc = gd.sloc;
+                s_tmp->name = varname;
+                sfld = s_tmp.get();
             }
 
+            const TF* s = sfld->fld.data();
+
             if (dir == 'u')
-                calc_flux_u(
-                        flux->fld.data(), u.fld.data(), s, evisc.fld.data(), evisc_fac,
+            {
+                advec.get_advec_flux_h(*flux, *sfld, 'x');
+                add_sgs_flux_u(
+                        flux->fld.data(), s, evisc.fld.data(), evisc_fac,
                         gd.dxi, gd.istart, gd.iend, gd.jstart, gd.jend, gd.kstart, gd.kend, gd.icells, gd.ijcells);
+            }
             else if (dir == 'v')
-                calc_flux_v(
-                        flux->fld.data(), v.fld.data(), s, evisc.fld.data(), evisc_fac,
+            {
+                advec.get_advec_flux_h(*flux, *sfld, 'y');
+                add_sgs_flux_v(
+                        flux->fld.data(), s, evisc.fld.data(), evisc_fac,
                         gd.dyi, gd.istart, gd.iend, gd.jstart, gd.jend, gd.kstart, gd.kend, gd.icells, gd.ijcells);
+            }
             else
-                calc_flux_w(
-                        flux->fld.data(), w.fld.data(), s, evisc.fld.data(), evisc_fac,
-                        gd.dzhi.data(), flux_bot,
+            {
+                advec.get_advec_flux(*flux, *sfld);
+                add_sgs_flux_w(
+                        flux->fld.data(), s, evisc.fld.data(), evisc_fac,
+                        gd.dzhi.data(), sfld->flux_bot.data(),
                         gd.istart, gd.iend, gd.jstart, gd.jend, gd.kstart, gd.kend, gd.icells, gd.ijcells);
+            }
         }
 
         dump.save_dump(flux->fld.data(), name, iotime);

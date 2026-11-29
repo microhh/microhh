@@ -57,6 +57,7 @@ class Advec
         virtual double get_cfl(double) = 0; ///< Retrieve the CFL number.
 
         virtual void get_advec_flux(Field3d<TF>&, const Field3d<TF>&) = 0;
+        virtual void get_advec_flux_h(Field3d<TF>&, const Field3d<TF>&, const char);
         virtual Advection_type get_switch() const = 0;
 
     protected:
