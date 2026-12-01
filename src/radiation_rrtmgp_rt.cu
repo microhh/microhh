@@ -1151,6 +1151,11 @@ void Radiation_rrtmgp_rt<TF>::prepare_device()
     sfc_alb_dif_g = sfc_alb_dif;
     sfc_scat_type_g = sfc_scat_type;
 
+    // TODO: couple to wind speed, if albedo effects of surface roughness turn out to be relevant
+    Array<Float,1> sfc_sigma2({gd.imax*gd.jmax});
+    sfc_sigma2.fill(Float(0.));
+    sfc_sigma2_g = sfc_sigma2;
+
     // Build the vertical grid of the ray tracer from the half levels.
     Array<Float,1> z_lev_rt({gd.ktot+1});
     for (int k=0; k<gd.ktot+1; ++k)
@@ -2281,6 +2286,7 @@ void Radiation_rrtmgp_rt<TF>::exec_shortwave_rt(
                     dynamic_cast<Optical_props_2str_rt&>(*aerosol_optical_props).get_g(),
                     rel, sfc_alb_dir_g.subset({{ {band, band}, {1, n_col} }}),
                     sfc_scat_type_g,
+                    sfc_sigma2_g,
                     zenith_angle,
                     azimuth_angle,
                     sw_flux_dn_dir_inc({1,igpt}) * mu0({1}),

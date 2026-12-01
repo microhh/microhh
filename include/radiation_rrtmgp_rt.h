@@ -410,6 +410,7 @@ class Radiation_rrtmgp_rt : public Radiation<TF>
         Array_gpu<Float,2> sfc_alb_dir_g;
         Array_gpu<Float,2> sfc_alb_dif_g;
         Array_gpu<int,1> sfc_scat_type_g;
+        Array_gpu<Float,1> sfc_sigma2_g;
 
         // Vertical grid of the ray tracer (supports non-uniform dz).
         Array_gpu<Float,1> z_lev_rt_g;
