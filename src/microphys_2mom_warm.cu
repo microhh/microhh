@@ -158,7 +158,7 @@ namespace micro
                 const TF mr = calc_rain_mass(qr[ijk], nr[ijk], rho[k]);
                 const TF dr = calc_rain_diameter(mr);
 
-                const TF T   = thl[ijk] * exner[k] + (Lv<TF> * ql[ijk]) / (cp<TF> * exner[k]); // Absolute temperature [K]
+                const TF T   = thl[ijk] * exner[k] + Lv<TF> / cp<TF> * ql[ijk]; // Absolute temperature [K]
                 const TF Glv = pow(Rv<TF> * T / (esat_liq(T) * D_v<TF>) +
                                    (Lv<TF> / (K_t<TF> * T)) * (Lv<TF> / (Rv<TF> * T) - TF(1)), TF(-1)); // Cond/evap rate (kg m-1 s-1)?
 
